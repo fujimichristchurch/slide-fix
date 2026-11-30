@@ -1,0 +1,36 @@
+{
+  "_comment": "Fix-ups for the original SANBI_MASTER.pptx. Slide numbers are 1-based numbers in the INPUT deck.",
+  "no_title_slide": [56, 77, 84, 87, 102],
+  "ruby_y_max": {"56": 0, "87": 3000000},
+  "ruby_first_line_only": [87],
+  "manual_lines": {
+    "162": [
+      [["r","感謝","かんしゃ"],["t","と"],["r","喜","よろこ"],["t","びを　"],["r","今","いま"],["r","主","しゅ"],["t","の"],["r","前","まえ"],["t","　"],["r","今","いま"],["r","主","しゅ"],["t","の"],["r","前","まえ"]],
+      [["r","賛美","さんび"],["t","のいけにえを　今　"],["r","主","しゅ"],["t","の前に　"],["r","捧","ささ"],["t","げよう"]]
+    ],
+    "163": [
+      [["t","イエスが　"],["r","流","なが"],["t","された　"],["r","血潮","ちしお"],["t","で　"],["r","聖","きよ"],["t","められ"]],
+      [["r","天","てん"],["t","に　"],["r","私","わたし"],["t","の　"],["r","名","な"],["t","が　"],["r","記","しる"],["t","されている喜び"]]
+    ]
+  },
+  "manual_notes": {
+    "162": "Furigana was stored as separate text fragments; lines were rebuilt by hand. 喜び has a different ruby span - please verify.",
+    "163": "Furigana was stored as separate text fragments; lines were rebuilt by hand. 喜び has no furigana in the source."
+  },
+  "section_splits": [
+    {"section": "主の前にひざまずき", "take": [57], "name": "栄光イエスにあれ", "note": "Slide 57 (栄光イエスにあれ lyrics) was filed inside the section 主の前にひざまずき. Moved to its own section."},
+    {"section": "生きることはキリスト", "take": [114], "name": "栄光イエスにあれ", "note": "Slide 114 (栄光イエスにあれ lyrics) was filed inside the section 生きることはキリスト. Moved to its own section."},
+    {"section": "十字架（じゅうじか）の愛を", "take": [77, 78, 79, 80], "name": "満たして下さる方", "note": "Slides 77-80 (満たして下さる方 lyrics) were filed inside the section 十字架の愛を. Moved to their own section."}
+  ],
+  "song_notes": [
+    {"src": [76], "note": "Source slide 76 is a title-only slide with no lyrics. Kept as a title slide only - confirm whether it is needed."},
+    {"src": [56], "note": "Title taken from the small text box at the bottom of the slide (主の前にひざまずき)."},
+    {"src": [84], "note": "The first line of the source slide repeated the song title, so it was removed from the lyrics."},
+    {"src": [102], "note": "Title on the slide read 栄光イエスに (without あれ). Same lyrics as 栄光イエスにあれ elsewhere in the deck."},
+    {"src": [83], "note": "The first title box on the slide was empty; the second (子羊なる主の招きにこたえて) was used."},
+    {"src": [125], "note": "Title mixes Japanese with furigana in brackets and English; kept as written."},
+    {"src": [88, 89, 90], "note": "Source slides 89 and 90 were near-duplicates (89 has furigana errors). Both kept - delete the one you do not need."},
+    {"src": [150, 151, 152], "note": "Source slide 152 repeats the lyrics of 満たして下さる方 and does not look like part of this song - check."},
+    {"src": [77, 78, 79, 80], "note": "Source slides 79-80 repeat 77-78 exactly (probably intentional). Kept."}
+  ]
+}
