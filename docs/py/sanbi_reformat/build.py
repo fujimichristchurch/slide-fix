@@ -140,6 +140,14 @@ class DocBuilder:
                     else: zo.write(full, arc)
 
 
+def auto_max_em(src_path, template_path):
+    """longest line (in 20pt character widths) that fits ~92% of the slide width at the template's object scale"""
+    prs = Presentation(src_path)
+    tpl = Template(template_path, prs.slide_width, prs.slide_height)
+    shutil.rmtree(tpl.skel, ignore_errors=True)
+    return round(0.92 * prs.slide_width / (20.0 * tpl.scale * 12700), 1)
+
+
 def derive_bracket(tl):
     t = ' '.join(tl)
     t = re.sub(u'[\uff08(][^\uff09)]*[\uff09)]', '', t)
@@ -276,7 +284,7 @@ def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp
             if miss: fl.append(('furi', u'Kanji without furigana:', miss))
             if pi == 0 or pages[pi - 1][0] is not b:
                 for kind, msg in b['notes']:
-                    if kind in ('furi_box', 'align_fail', 'align'): fl.append(('other', msg, []))
+                    if kind in ('furi_box', 'align_fail', 'align', 'redundant'): fl.append(('other', msg, []))
             if fl: song_flags.append({'slide': global_idx, 'pos': pageno, 'flags': fl})
             sig_index.setdefault(norm_cmp(''.join(line_text(l['items']) for l in chunk)), []).append((title_plain, global_idx))
         sec['end'] = global_idx; sections.append(sec)

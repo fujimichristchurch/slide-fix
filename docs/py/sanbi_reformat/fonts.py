@@ -5,6 +5,9 @@ from pathlib import Path
 from fontTools.ttLib import TTCollection, TTFont
 
 CONFIG = Path.home() / '.sanbi_reformat.json'
+ASSETS = Path(__file__).resolve().parent.parent / 'docs' / 'assets'
+BUNDLED_FONT = ASSETS / 'fonts' / 'NotoSansCJK-Regular.ttc'      # SIL OFL 1.1, unmodified
+BUNDLED_TEMPLATE = ASSETS / 'templates' / 'MASTER_TEMPLATE.pptx'
 ENV = 'MSGOTHIC_PATH'
 GUESSES = [
     r'C:\Windows\Fonts\msgothic.ttc',
@@ -44,8 +47,10 @@ def remember(path):
     try: CONFIG.write_text(json.dumps({'msgothic': str(path)}))
     except Exception: pass
 
-def resolve(cli_path=None, allow_fallback=False):
-    """returns dict(path, index, kind) where kind is 'pgothic' or 'fallback'"""
+def resolve(cli_path=None, allow_fallback=True):
+    """returns dict(path, index, kind). kind: 'pgothic' (your own MS PGothic) or 'free' (bundled Noto Sans CJK).
+    The font is only used to draw the temporary preview pictures; Word replaces them with its own when an
+    object is opened in PowerPoint."""
     for cand in [cli_path, os.environ.get(ENV), remembered()] + GUESSES:
         if cand and Path(cand).is_file():
             idx = find_pgothic_index(cand)
@@ -53,9 +58,8 @@ def resolve(cli_path=None, allow_fallback=False):
                 if cand == cli_path: remember(cand)
                 return {'path': str(cand), 'index': idx, 'kind': 'pgothic'}
             if cand == cli_path:
-                sys.exit('The file you gave (%s) does not contain MS PGothic. Use msgothic.ttc (it holds MS Gothic, MS UI Gothic and MS PGothic).' % cand)
-    if allow_fallback:
-        for cand in FALLBACKS:
-            if Path(cand).is_file(): return {'path': cand, 'index': 0, 'kind': 'fallback'}
-        sys.exit('No MS PGothic and no fallback CJK font found.')
-    sys.exit('MS PGothic was not found.\nPass --font /path/to/msgothic.ttc (or set %s). See README for where to find it.\nUse --allow-fallback to draw draft previews with a free font.' % ENV)
+                sys.exit('The file you gave (%s) does not contain MS PGothic. Use msgothic.ttc, or leave --font out to use the bundled free font.' % cand)
+    if BUNDLED_FONT.is_file(): return {'path': str(BUNDLED_FONT), 'index': 0, 'kind': 'free'}
+    for cand in FALLBACKS:
+        if Path(cand).is_file(): return {'path': cand, 'index': 0, 'kind': 'free'}
+    sys.exit('No font found. The bundled font docs/assets/fonts/NotoSansCJK-Regular.ttc is missing.')

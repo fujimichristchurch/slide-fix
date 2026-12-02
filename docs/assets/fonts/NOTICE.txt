@@ -1,0 +1,5 @@
+Noto Sans CJK (NotoSansCJK-Regular.ttc) - unmodified copy.
+Copyright 2014-2021 Adobe (http://www.adobe.com/).
+Licensed under the SIL Open Font License, Version 1.1 (see OFL.txt in this folder).
+Source: https://github.com/notofonts/noto-cjk
+It is used only to draw the temporary preview pictures of the lyric slides.

@@ -1,9 +1,5 @@
 # inputs/
 
-Upload these here with **Add file -> Upload files** (private repository only):
+Upload your song deck here (Add file -> Upload files), then run **Actions -> Reformat deck**.
 
-- your source deck, e.g. `SANBI_MASTER.pptx`
-- your template, e.g. `MASTER_TEMPLATE.pptx`
-- `msgothic.ttc` (optional; without it you can only make DRAFT previews)
-
-Then open the **Actions** tab -> **Reformat deck** -> **Run workflow**, and download the result from the finished run (the "converted-deck" artifact, at the bottom of the run page).
+The template and a free font are already in the repository. Optionally add your own `msgothic.ttc` here (private repository only).

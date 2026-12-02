@@ -124,6 +124,101 @@ def apply_positional(shape_lines, boxes):
     unused = [b for b in boxes if id(b) not in used]
     return out, done, unused
 
+
+# ---------------------------------------------------------------- warnings
+WARNINGS = []
+def warn(msg): WARNINGS.append(msg)
+def get_warnings(): return list(WARNINGS)
+
+# ---------------------------------------------------------------- lines made of separate text boxes
+def _shape_sz(sh):
+    try: x = sh._element.xml
+    except Exception: return None
+    v = [int(t) for t in re.findall(r'<a:rPr[^>]*\bsz="(\d+)"', x)]
+    return max(v) if v else None
+
+def try_fragments(slide, n=0):
+    """Slides where each lyric line is cut into several small text boxes and furigana sits in separate small
+    boxes above them. Returns (raw_lines, notes) or None if the slide is not built that way."""
+    shapes = []
+    for sh in slide.shapes:
+        if is_ole(sh) or not sh.has_text_frame: continue
+        t = shape_text(sh).strip()
+        if not t or (sh.left is not None and sh.left >= SLIDE_W): continue
+        if PAGE_RE.match(t) or BRK_RE.match(t): continue
+        shapes.append(sh)
+    if len(shapes) < 4: return None
+    szs = [_shape_sz(s) for s in shapes]
+    if all(szs):
+        mx = max(szs); small = lambda s, z: z <= 0.72 * mx
+    else:
+        mh = max(s.height for s in shapes); small = lambda s, z: s.height <= 0.72 * mh
+    ruby = [s for s, z in zip(shapes, szs) if small(s, z) and KANA_ONLY.match(shape_text(s).strip())]
+    lyr = [s for s in shapes if s not in ruby]
+    if not lyr: return None
+    th = sorted(s.height for s in lyr)[len(lyr) // 2]
+    lyr.sort(key=lambda s: s.top + s.height / 2.0)
+    lines = []
+    for s in lyr:
+        c = s.top + s.height / 2.0
+        if lines and abs(c - lines[-1][0]) <= 0.6 * th: lines[-1][1].append(s)
+        else: lines.append([c, [s]])
+    lines = [sorted(l[1], key=lambda s: s.left) for l in lines]
+    if sum(1 for l in lines if len(l) >= 2) < 2: return None       # ordinary slide: one box per line
+    # attach each furigana box to the lyric box below it
+    owner = {}; unplaced = []
+    for rb in ruby:
+        rcx = rb.left + rb.width / 2.0; best = None
+        for fr in lyr:
+            dy = fr.top - rb.top
+            if dy < -0.2 * th or dy > 1.8 * th: continue
+            dx = 0 if fr.left <= rcx <= fr.left + fr.width else min(abs(rcx - fr.left), abs(rcx - fr.left - fr.width))
+            if dx > 0.5 * th: continue
+            sc = dx + 0.3 * abs(dy)
+            if best is None or sc < best[0]: best = (sc, fr)
+        if best: owner.setdefault(id(best[1]), []).append(rb)
+        else: unplaced.append(rb)
+    raw = []; centers = []; bad = []; done = 0
+    for l in lines:
+        items = []
+        for fr in l:
+            text = shape_text(fr).replace('\x0b', '').replace('\n', '')
+            rbs = sorted(owner.get(id(fr), []), key=lambda b: b.left)
+            runs = list(KANJI_RUN.finditer(text))
+            if not rbs: items.append(('t', text)); continue
+            if not runs:
+                bad.append(shape_text(fr).strip() + '/' + u'、'.join(shape_text(b) for b in rbs)); items.append(('t', text)); continue
+            if len(rbs) == len(runs): pairs = list(zip(runs, rbs))
+            elif len(rbs) == 1:
+                rcx = rbs[0].left + rbs[0].width / 2.0
+                ci = (rcx - fr.left - 91440) / max(fr.width - 182880, 1) * len(text)
+                m = min(runs, key=lambda m: 0 if m.start() <= ci <= m.end() else min(abs(ci - m.start()), abs(ci - m.end())))
+                pairs = [(m, rbs[0])]
+            else:
+                bad.append(text.strip() + '/' + u'、'.join(shape_text(b) for b in rbs)); items.append(('t', text)); continue
+            pos = 0
+            for m, rb in sorted(pairs, key=lambda p: p[0].start()):
+                if m.start() > pos: items.append(('t', text[pos:m.start()]))
+                items.append(('r', m.group(0), shape_text(rb).strip().replace(' ', ''))); done += 1; pos = m.end()
+            if pos < len(text): items.append(('t', text[pos:]))
+        items, _ = paren_to_ruby(merge_text(items))
+        raw.append(items); centers.append(sum(s.top + s.height / 2.0 for s in l) / len(l))
+    # blank line between stanzas when the vertical gap is much larger than usual
+    out = []
+    gaps = [b - a for a, b in zip(centers, centers[1:])]
+    med = sorted(gaps)[len(gaps) // 2] if gaps else 0
+    for i, it in enumerate(raw):
+        if i and med and gaps[i - 1] > 1.7 * med: out.append(None)
+        out.append(it)
+    notes = [('info', u'Lyrics were rebuilt from separate text boxes: %d lines, %d furigana boxes placed on kanji.' % (len(raw), done))]
+    if unplaced: notes.append(('furi_box', u'%d furigana box(es) could not be placed above any text and were ignored: %s' % (len(unplaced), u'、'.join(shape_text(b).strip() for b in unplaced))))
+    for b in bad: notes.append(('furi_box', u'A furigana box could not be matched to kanji (%s). Check this line.' % b))
+    return out, notes
+
+def is_fragment_slide(slide):
+    try: return try_fragments(slide) is not None
+    except Exception: return False
+
 def extract_block(n, song_title):
     """returns dict(src, lines(list of raw lines|None), notes[], ruby_status)"""
     slide = slides[n - 1]
@@ -134,9 +229,12 @@ def extract_block(n, song_title):
         raw = [l for l in MANUAL[n]]
         notes.append(('info', MANUAL_NOTE[n]))
         return {'src': n, 'raw': raw, 'notes': notes, 'cls': c}
+    fr = None if c['ole'] else try_fragments(slide, n)
     if c['ole']:
         for sh in sorted(c['ole'], key=lambda s: s.top):
             raw += ole_to_rawlines(sh.ole_format.blob)
+    elif fr:
+        raw, fnotes = fr; notes += fnotes
     else:
         shapes = c['lyric']
         if n in (9, 10, 11, 12):
@@ -206,6 +304,8 @@ def process_block(b, max_em=None):
             miss = [m.group(0) for it in d if it[0] == 't' for m in KANJI_RUN.finditer(it[1])]
             out.append({'items': d, 'wrapped': len(ds) > 1, 'miss': miss, 'src': b['src']})
     while out and out[-1] is None: out.pop()
+    red = [it for l in out if l for it in l['items'] if it[0] == 'r' and not KANJI_RE.search(it[1])]
+    if red: notes.append(('redundant', u'Ruby over kana (not kanji) - probably unnecessary: %s' % u'、'.join(u'%s《%s》' % (r[1], r[2]) for r in red)))
     if wrapped_paras: notes.append(('para', u'Lines in the source were long run-on paragraphs (%d). They were auto-split at spaces/phrases - check the line breaks.' % wrapped_paras))
     if aligned: notes.append(('align', u'Furigana was written as one long reading over the whole line (%d lines). It was auto-split per kanji - verify the readings.' % aligned))
     if failed: notes.append(('align_fail', u'Whole-line furigana could not be matched to the kanji (%d lines); those lines have no ruby.' % failed))
@@ -215,6 +315,7 @@ def process_block(b, max_em=None):
 def extract_songs(path, overrides=None, keep_first=0, limit=None, max_em=None):
     """Return (songs, repair_notes, kept_sections). overrides: dict (see examples/sanbi_overrides.json)."""
     global slides, SLIDE_W, MANUAL, MANUAL_NOTE, RUBY_Y_MAX, RUBY_LINE1
+    del WARNINGS[:]
     ov = overrides or {}
     prs = Presentation(path)
     slides = list(prs.slides); SLIDE_W = prs.slide_width
@@ -257,6 +358,7 @@ def extract_songs(path, overrides=None, keep_first=0, limit=None, max_em=None):
             tl = clean_title(shape_text(t))
         else:
             for x in lyric_slides:
+                if is_fragment_slide(slides[x - 1]): continue
                 cx = classify(slides[x - 1])
                 cand = [t for t in cx['title'] if shape_text(t).strip()]
                 if cand: tl = clean_title(shape_text(cand[0])); break
@@ -277,4 +379,12 @@ def extract_songs(path, overrides=None, keep_first=0, limit=None, max_em=None):
             b = extract_block(x, ttl)
             lines, notes, v = process_block(b, max_em)
             s['blocks'].append({'src': x, 'lines': lines, 'notes': notes})
+            if not [l for l in lines if l]:
+                warn(u'NO LYRICS FOUND on slide %d of "%s". The slide layout was not recognised, so nothing was converted for it.' % (x, ttl))
+            for kind, msg in notes:
+                if kind == 'furi_box': warn(u'Slide %d ("%s"): %s' % (x, ttl, msg))
+        if not s['lyric_src']:
+            warn(u'"%s" has a title slide but no lyric slides.' % ttl)
+        elif not any(l for b in s['blocks'] for l in b['lines']):
+            warn(u'NOTHING WAS CONVERTED for "%s": no lyric text was recognised on any of its %d lyric slide(s).' % (ttl, len(s['lyric_src'])))
     return songs, repair, kept

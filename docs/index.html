@@ -28,19 +28,19 @@
 <body>
 <main>
   <h1>Song slide reformatter</h1>
-  <p class="lead">Slide 1 = song title, the other slides = lyrics. Everything runs in your browser. Your files and your font are not uploaded anywhere.</p>
+  <p class="lead">Slide 1 = song title, the other slides = lyrics. Everything runs in your browser. Your files are not uploaded anywhere.</p>
 
   <div class="card">
     <label for="deck">1. Song deck (.pptx)</label>
     <p class="hint">A small deck: title on slide 1, lyrics on the rest.</p>
     <input id="deck" type="file" accept=".pptx">
     <br><br>
-    <label for="tpl">2. Template deck (.pptx)</label>
-    <p class="hint">Your MASTER_TEMPLATE.pptx.</p>
+    <label for="tpl">2. Template deck (.pptx) &mdash; optional</label>
+    <p class="hint">Leave empty to use the built-in MASTER_TEMPLATE.pptx.</p>
     <input id="tpl" type="file" accept=".pptx">
     <br><br>
-    <label for="font">3. Font file: msgothic.ttc</label>
-    <p class="hint">Your own copy (Windows: C:\Windows\Fonts\msgothic.ttc; Mac: Font Book &rarr; MS Gothic &rarr; Show in Finder). It stays on your computer.</p>
+    <label for="font">3. Font file &mdash; optional</label>
+    <p class="hint">Leave empty to use a built-in free font for the temporary previews. Or choose your own msgothic.ttc (it stays on your computer). Either way, open and save a slide in PowerPoint to replace its preview with Word's own.</p>
     <input id="font" type="file" accept=".ttc,.ttf">
   </div>
 
@@ -67,10 +67,11 @@
 const PY = ['lib','fonts','extract','build','checklist','web'];   // __init__.py is written below: GitHub Pages hides files starting with _
 const $ = id => document.getElementById(id);
 const logEl = $('log');
-function log(msg, cls) { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = msg; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; }
+let warnCount = 0;
+function log(msg, cls) { if (String(msg).startsWith('WARNING')) { cls = 'err'; warnCount++; } const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = msg; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; }
 let pyodide = null, ready = false;
 
-function refresh() { $('go').disabled = !(ready && $('deck').files[0] && $('tpl').files[0] && $('font').files[0]); }
+function refresh() { $('go').disabled = !(ready && $('deck').files[0]); }
 ['deck','tpl','font'].forEach(i => $(i).addEventListener('change', refresh));
 
 async function boot() {
@@ -98,6 +99,12 @@ async function readInto(inputId, path) {
   pyodide.FS.writeFile(path, new Uint8Array(await f.arrayBuffer()));
 }
 
+async function fetchInto(url, path) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Could not load ' + url);
+  pyodide.FS.writeFile(path, new Uint8Array(await r.arrayBuffer()));
+}
+
 function offer(path, name, mime) {
   const data = pyodide.FS.readFile(path);
   const a = document.createElement('a'); a.className = 'dl'; a.textContent = 'Download ' + name;
@@ -105,22 +112,30 @@ function offer(path, name, mime) {
 }
 
 $('go').addEventListener('click', async () => {
-  $('go').disabled = true; $('out').hidden = true; $('links').innerHTML = ''; logEl.textContent = '';
+  $('go').disabled = true; $('out').hidden = true; $('links').innerHTML = ''; logEl.textContent = ''; warnCount = 0;
   $('status').className = ''; $('status').textContent = 'Converting... the page may pause for a while.';
   try {
-    await readInto('deck', '/work/deck.pptx'); await readInto('tpl', '/work/template.pptx'); await readInto('font', '/work/font.ttc');
+    await readInto('deck', '/work/deck.pptx');
+    if ($('tpl').files[0]) await readInto('tpl', '/work/template.pptx');
+    else { log('Using the built-in template.'); await fetchInto('assets/templates/MASTER_TEMPLATE.pptx', '/work/template.pptx'); }
+    const ownFont = !!$('font').files[0];
+    if (ownFont) await readInto('font', '/work/font.ttc');
+    else { log('Loading the built-in free font (about 19 MB)...'); await fetchInto('assets/fonts/NotoSansCJK-Regular.ttc', '/work/bundled_font.ttc'); }
+    pyodide.globals.set('font_arg', ownFont ? '/work/font.ttc' : null);
     pyodide.globals.set('log_js', m => log(m));
     await new Promise(r => setTimeout(r, 50));
     await pyodide.runPythonAsync(`
 import sys
 sys.path.insert(0, '/pkg')
 from sanbi_reformat.web import run
-run('/work/deck.pptx', '/work/template.pptx', '/work/font.ttc', '/work/out.pptx', '/work/out.docx', log=log_js)
+run('/work/deck.pptx', '/work/template.pptx', font_arg, '/work/out.pptx', '/work/out.docx', log=log_js)
 `);
     const base = ($('deck').files[0].name || 'deck.pptx').replace(/\.pptx$/i, '');
     offer('/work/out.pptx', base + '_NEW.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
     offer('/work/out.docx', base + '_checklist.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    $('out').hidden = false; $('status').textContent = 'Finished.'; $('status').className = 'ok';
+    $('out').hidden = false;
+    if (warnCount) { $('status').textContent = 'Finished WITH WARNINGS (' + warnCount + ') - read the red lines below and the checklist.'; $('status').className = 'err'; }
+    else { $('status').textContent = 'Finished.'; $('status').className = 'ok'; }
   } catch (e) { $('status').textContent = 'Something went wrong.'; $('status').className = 'err'; log(String(e), 'err'); }
   refresh();
 });
