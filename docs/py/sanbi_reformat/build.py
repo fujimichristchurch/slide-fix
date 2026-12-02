@@ -351,6 +351,13 @@ def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp
     return {'checklist': checklist, 'total': global_idx, 'fallback_chars': ''.join(sorted(F.fallback_chars)), 'font_kind': F.kind}
 
 
+def _build_deck_steps(src_path, out_path, template_path, songs, repair, kept, font, ppp=12, ss=2, song_notes=None):
+    """Yield incremental build steps for async / Pyodide runners."""
+    yield ('init', 0, len(songs), 'Preparing deck build')
+    res = build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp, ss, song_notes)
+    yield ('done', len(songs), len(songs), res)
+
+
 def _clean_and_zip(work, out_path):
     """Remove slides that are no longer in the slide list (and their orphaned rels targets), then zip."""
     pres = open(work + '/ppt/presentation.xml', encoding='utf8').read()
@@ -362,7 +369,7 @@ def _clean_and_zip(work, out_path):
             os.remove(work + '/ppt/slides/' + f)
             rp = work + '/ppt/slides/_rels/' + f + '.rels'
             if os.path.exists(rp): os.remove(rp)
-            ct = ct.replace('<Override PartName="/ppt/slides/%s" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' % f, '')
+            ct = ct.replace('<Override PartName="/ppt/slides/%s" ContentType="application/vnd.openxmlformats.org/presentationml.slide+xml"/>' % f, '')
     open(work + '/[Content_Types].xml', 'w', encoding='utf8').write(ct)
     # orphan sweep for notes, embeddings, media not referenced by any remaining rels
     referenced = set()
