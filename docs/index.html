@@ -138,7 +138,7 @@ function handleProgress(jsonStr) {
     setProgress(18, `Found ${ev.song_count} song(s). Extracting lyrics...`);
   } else if (ev.phase === 'extract') {
     const frac = ev.total ? ev.current / ev.total : 1;
-    setProgress(18 + 7 * frac, `Extracting lyrics: source slide ${ev.slide_num} (${ev.current + 1}/${ev.total}) — ${ev.song_title}`);
+    setProgress(18 + 7 * frac, `Extracting lyrics: source slide ${ev.slide_num} (${ev.current + 1}/${ev.total}) \u2014 ${ev.song_title}`);
   } else if (ev.phase === 'prepare') {
     setProgress(26, 'Preparing template and font metrics...');
   } else if (ev.phase === 'build') {
@@ -170,7 +170,7 @@ async function boot() {
     pyodide.FS.mkdirTree('/pkg/sanbi_reformat'); pyodide.FS.mkdirTree('/work');
     pyodide.FS.writeFile('/pkg/sanbi_reformat/__init__.py', '__version__ = "0.1.0"\n');
     for (const f of PY) {
-      const r = await fetch('py/sanbi_reformat/' + f + '.py');
+      const r = await fetch('py/sanbi_reformat/' + f + '.py?v=2');
       if (!r.ok) throw new Error('Could not load ' + f + '.py');
       pyodide.FS.writeFile('/pkg/sanbi_reformat/' + f + '.py', await r.text());
     }
@@ -251,7 +251,7 @@ function renderPart(container, heading, hint, songs) {
     head.textContent = s.song;
     const range = document.createElement('span');
     range.className = 'finding-range';
-    range.textContent = `(slides ${s.first}–${s.last})`;
+    range.textContent = `(slides ${s.first}\u2013${s.last})`;
     head.appendChild(range);
     card.appendChild(head);
 
@@ -297,7 +297,7 @@ function renderFindings(ck) {
     const p = document.createElement('p');
     p.className = 'ok';
     p.style.margin = '.6rem 0 .2rem';
-    p.textContent = 'No problems found — all slides converted cleanly.';
+    p.textContent = 'No problems found \u2014 all slides converted cleanly.';
     el.appendChild(p);
     return;
   }
@@ -317,7 +317,7 @@ function renderFindings(ck) {
   if (ck.warnings.length) {
     const wh = document.createElement('h3');
     wh.className = 'err';
-    wh.textContent = 'Warnings — the conversion may be incomplete';
+    wh.textContent = 'Warnings \u2014 the conversion may be incomplete';
     box.appendChild(wh);
     const wul = document.createElement('ul');
     wul.className = 'finding-list';
@@ -332,13 +332,13 @@ function renderFindings(ck) {
 
   renderPart(
     box,
-    `Part 1 — Needs to be addressed (${ck.n_address})`,
+    `Part 1 \u2014 Needs to be addressed (${ck.n_address})`,
     'Kanji with no furigana, furigana the tool could not convert, duplicate or misplaced slides, and titles that conflict.',
     ck.address
   );
   renderPart(
     box,
-    `Part 2 — Needs to be verified (${ck.n_verify})`,
+    `Part 2 \u2014 Needs to be verified (${ck.n_verify})`,
     'Lines split automatically, furigana aligned automatically, titles with brackets or prefixes, and moved or rebuilt slides.',
     ck.verify
   );
@@ -349,7 +349,7 @@ function renderFindings(ck) {
     box.appendChild(ch);
     const cp = document.createElement('p');
     cp.className = 'part-hint';
-    cp.textContent = ck.clean_songs.join('、');
+    cp.textContent = ck.clean_songs.join('\u3001');
     box.appendChild(cp);
   }
 
@@ -426,7 +426,7 @@ await run_async('/work/deck.pptx', '/work/template.pptx', font_arg, '/work/out.p
       $('out-title').textContent = 'Done.';
       $('out-hint').textContent = 'Review the items above, and double-click a lyric object in PowerPoint to refresh its preview.';
     } else {
-      $('out-title').textContent = 'Done — no problems found.';
+      $('out-title').textContent = 'Done \u2014 no problems found.';
       $('out-hint').textContent = 'Double-click a lyric object in PowerPoint to refresh its preview.';
     }
 
@@ -434,10 +434,10 @@ await run_async('/work/deck.pptx', '/work/template.pptx', font_arg, '/work/out.p
     $('out').hidden = false;
 
     if (ck.warnings.length) {
-      $('status').textContent = `Finished WITH WARNINGS (${ck.warnings.length}) — check the findings below.`;
+      $('status').textContent = `Finished WITH WARNINGS (${ck.warnings.length}) \u2014 check the findings below.`;
       $('status').className = 'err';
     } else if (ck.has_problems) {
-      $('status').textContent = `Finished — ${ck.n_address + ck.n_verify} checklist item(s) to review below.`;
+      $('status').textContent = `Finished \u2014 ${ck.n_address + ck.n_verify} checklist item(s) to review below.`;
       $('status').className = 'ok';
     } else {
       $('status').textContent = 'Finished with no problems.';
