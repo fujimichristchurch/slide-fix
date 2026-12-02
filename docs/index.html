@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Song slide reformatter</title>
 <style>
-  :root { color-scheme: light dark; --bg:#fff; --fg:#1b1b1b; --muted:#555; --card:#f4f4f6; --line:#c9c9d1; --accent:#1f4e79; --ok:#1d6b34; --err:#a4262c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#16171a; --fg:#ececef; --muted:#a0a0a8; --card:#222328; --line:#3a3b42; --accent:#7fb2e5; --ok:#6fcf8a; --err:#ff8a8f; } }
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1b1b1b; --muted:#555; --card:#f4f4f6; --line:#c9c9d1; --accent:#1f4e79; --ok:#1d6b34; --err:#a4262c; --warn:#9c5700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16171a; --fg:#ececef; --muted:#a0a0a8; --card:#222328; --line:#3a3b42; --accent:#7fb2e5; --ok:#6fcf8a; --err:#ff8a8f; --warn:#ffca7a; } }
   body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1.1rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .3rem; }
@@ -18,14 +18,37 @@
   button { font: inherit; font-weight: 600; padding: .7rem 1.2rem; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   @media (prefers-color-scheme: dark) { button { color: #111; } }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  #status { font-weight: 600; margin: .2rem 0; }
+  #status { font-weight: 600; margin: .2rem 0 .6rem; }
   #log { white-space: pre-wrap; font: 14px/1.45 ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .7rem; min-height: 4rem; max-height: 16rem; overflow:auto; }
   .ok { color: var(--ok); } .err { color: var(--err); }
   a.dl { display:inline-block; margin: .4rem .6rem .2rem 0; padding: .6rem 1rem; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-weight:600; text-decoration:none; }
+  a.dl.secondary { border-color: var(--line); color: var(--fg); font-weight: 500; }
   details { margin-top: 1.4rem; color: var(--muted); }
   details.advanced { margin-top: .25rem; color: var(--fg); }
   details.advanced summary { cursor: pointer; font-weight: 600; color: var(--accent); }
   .advanced-fields { padding-top: 1rem; }
+  .prog-head { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; margin-bottom: .45rem; font-size: .95rem; }
+  #stage { font-weight: 600; }
+  #pct { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  progress { width: 100%; height: 14px; border-radius: 999px; overflow: hidden; border: 0; background: var(--line); accent-color: var(--accent); display: block; }
+  progress::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
+  progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .12s ease; }
+  progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+  #findings { margin-top: .85rem; }
+  .findings-box { border-top: 1px solid var(--line); padding-top: .8rem; }
+  .findings-summary { margin: 0 0 .6rem; font-size: .95rem; }
+  .findings-box h3 { font-size: 1rem; margin: .9rem 0 .25rem; }
+  .part-hint { color: var(--muted); font-size: .88rem; margin: 0 0 .5rem; }
+  .finding-song { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; background: var(--bg); }
+  .finding-song-head { font-weight: 600; margin-bottom: .3rem; }
+  .finding-range { color: var(--muted); font-weight: 400; font-size: .88rem; margin-left: .35rem; }
+  .finding-list { margin: 0; padding-left: 1.15rem; font-size: .92rem; }
+  .finding-list li { margin: .25rem 0; }
+  .badge { display: inline-block; font-size: .78rem; font-weight: 600; padding: .05rem .4rem; border-radius: 4px; margin-right: .35rem; }
+  .badge-para { background: rgba(31,78,121,.14); color: var(--accent); }
+  .badge-furi { background: rgba(156,87,0,.15); color: var(--warn); }
+  .badge-other { background: rgba(164,38,44,.14); color: var(--err); }
+  .badge-title { background: rgba(128,128,128,.16); color: var(--fg); }
 </style>
 </head>
 <body>
@@ -55,10 +78,19 @@
   <p id="status">Loading the converter&hellip; (first time takes about a minute)</p>
   <button id="go" disabled>Convert</button>
 
+  <div id="prog-wrap" class="card" hidden>
+    <div class="prog-head">
+      <span id="stage">Starting&hellip;</span>
+      <span id="pct">0%</span>
+    </div>
+    <progress id="prog" max="100" value="0"></progress>
+  </div>
+
   <div id="out" class="card" hidden>
-    <strong>Done.</strong>
+    <strong id="out-title">Done.</strong>
     <div id="links"></div>
-    <p class="hint">Check the checklist for items to fix, and double-click a lyric object in PowerPoint to refresh its preview.</p>
+    <div id="findings"></div>
+    <p class="hint" id="out-hint">Double-click a lyric object in PowerPoint to refresh its preview.</p>
   </div>
 
   <h2 style="font-size:1.05rem;margin-top:1.6rem">Progress</h2>
@@ -66,7 +98,7 @@
 
   <details>
     <summary>Notes</summary>
-    <p>The page may seem frozen while it builds; that is normal. A 5-slide song takes roughly 10&ndash;30 seconds. This page needs an internet connection to load the converter, but your own files never leave your computer. Previews are pictures drawn in MS PGothic; they are not Word's own rendering. Not yet tested on every browser: if it fails, copy the text in the progress box when reporting it.</p>
+    <p>A 5-slide song takes roughly 10&ndash;30 seconds. This page needs an internet connection to load the converter, but your own files never leave your computer. Previews are pictures drawn in MS PGothic; they are not Word's own rendering. Not yet tested on every browser: if it fails, copy the text in the progress box when reporting it.</p>
   </details>
 </main>
 
@@ -75,9 +107,54 @@
 const PY = ['lib','fonts','extract','build','checklist','web'];   // __init__.py is written below: GitHub Pages hides files starting with _
 const $ = id => document.getElementById(id);
 const logEl = $('log');
-let warnCount = 0;
-function log(msg, cls) { if (String(msg).startsWith('WARNING')) { cls = 'err'; warnCount++; } const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = msg; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; }
-let pyodide = null, ready = false;
+let pyodide = null, ready = false, blobUrls = [];
+
+function log(msg, cls) {
+  if (String(msg).startsWith('WARNING')) cls = 'err';
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = msg;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setProgress(pct, text) {
+  const v = Math.max(0, Math.min(100, Math.round(pct)));
+  $('prog').value = v;
+  $('pct').textContent = v + '%';
+  if (text !== undefined) $('stage').textContent = text;
+}
+
+const yieldUI = () => Promise.race([
+  new Promise(r => requestAnimationFrame(r)),
+  new Promise(r => setTimeout(r, 50)),
+]);
+
+function handleProgress(jsonStr) {
+  const ev = JSON.parse(jsonStr);
+  if (ev.phase === 'read_deck') {
+    setProgress(16, 'Opening song deck...');
+  } else if (ev.phase === 'extract_scan') {
+    setProgress(18, `Found ${ev.song_count} song(s). Extracting lyrics...`);
+  } else if (ev.phase === 'extract') {
+    const frac = ev.total ? ev.current / ev.total : 1;
+    setProgress(18 + 7 * frac, `Extracting lyrics: source slide ${ev.slide_num} (${ev.current + 1}/${ev.total}) — ${ev.song_title}`);
+  } else if (ev.phase === 'prepare') {
+    setProgress(26, 'Preparing template and font metrics...');
+  } else if (ev.phase === 'build') {
+    const frac = ev.total_weight ? ev.done_weight / ev.total_weight : 1;
+    const label = ev.slide_kind === 'title'
+      ? 'title slide'
+      : `lyric ${ev.lyric_index}/${ev.lyric_count}`;
+    setProgress(30 + 62 * frac, `Building slide ${ev.output_slide} of ${ev.total_slides}: "${ev.song_title}" (${label})`);
+  } else if (ev.phase === 'package') {
+    setProgress(94, 'Packaging PowerPoint file (.pptx)...');
+  } else if (ev.phase === 'checklist') {
+    setProgress(98, 'Checking conversion results...');
+  } else if (ev.phase === 'done') {
+    setProgress(100, 'Conversion complete.');
+  }
+}
 
 function refresh() { $('go').disabled = !(ready && $('deck').files[0]); }
 ['deck','tpl','font'].forEach(i => $(i).addEventListener('change', refresh));
@@ -97,9 +174,16 @@ async function boot() {
       if (!r.ok) throw new Error('Could not load ' + f + '.py');
       pyodide.FS.writeFile('/pkg/sanbi_reformat/' + f + '.py', await r.text());
     }
-    ready = true; $('status').textContent = 'Ready. Choose your song deck, then press Convert.'; $('status').className = 'ok';
-    log('Ready.', 'ok'); refresh();
-  } catch (e) { $('status').textContent = 'Could not start the converter.'; $('status').className = 'err'; log(String(e), 'err'); }
+    ready = true;
+    $('status').textContent = 'Ready. Choose your song deck, then press Convert.';
+    $('status').className = 'ok';
+    log('Ready.', 'ok');
+    refresh();
+  } catch (e) {
+    $('status').textContent = 'Could not start the converter.';
+    $('status').className = 'err';
+    log(String(e), 'err');
+  }
 }
 
 async function readInto(inputId, path) {
@@ -107,44 +191,264 @@ async function readInto(inputId, path) {
   pyodide.FS.writeFile(path, new Uint8Array(await f.arrayBuffer()));
 }
 
-async function fetchInto(url, path) {
+async function fetchInto(url, path, onBytes) {
   const r = await fetch(url);
   if (!r.ok) throw new Error('Could not load ' + url);
-  pyodide.FS.writeFile(path, new Uint8Array(await r.arrayBuffer()));
+  const total = Number(r.headers.get('Content-Length')) || 0;
+  if (r.body && onBytes) {
+    const reader = r.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      onBytes(loaded, total);
+    }
+    const buf = new Uint8Array(loaded);
+    let pos = 0;
+    for (const c of chunks) { buf.set(c, pos); pos += c.byteLength; }
+    pyodide.FS.writeFile(path, buf);
+  } else {
+    pyodide.FS.writeFile(path, new Uint8Array(await r.arrayBuffer()));
+  }
 }
 
-function offer(path, name, mime) {
+function clearLinks() {
+  for (const u of blobUrls) URL.revokeObjectURL(u);
+  blobUrls = [];
+  $('links').innerHTML = '';
+}
+
+function offer(path, name, mime, label, secondary) {
   const data = pyodide.FS.readFile(path);
-  const a = document.createElement('a'); a.className = 'dl'; a.textContent = 'Download ' + name;
-  a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; $('links').appendChild(a);
+  const url = URL.createObjectURL(new Blob([data], { type: mime }));
+  blobUrls.push(url);
+  const a = document.createElement('a');
+  a.className = secondary ? 'dl secondary' : 'dl';
+  a.textContent = label || ('Download ' + name);
+  a.href = url;
+  a.download = name;
+  $('links').appendChild(a);
+}
+
+function renderPart(container, heading, hint, songs) {
+  if (!songs.length) return;
+  const h = document.createElement('h3');
+  h.textContent = heading;
+  container.appendChild(h);
+  const p = document.createElement('p');
+  p.className = 'part-hint';
+  p.textContent = hint;
+  container.appendChild(p);
+
+  for (const s of songs) {
+    const card = document.createElement('div');
+    card.className = 'finding-song';
+    const head = document.createElement('div');
+    head.className = 'finding-song-head';
+    head.textContent = s.song;
+    const range = document.createElement('span');
+    range.className = 'finding-range';
+    range.textContent = `(slides ${s.first}–${s.last})`;
+    head.appendChild(range);
+    card.appendChild(head);
+
+    const ul = document.createElement('ul');
+    ul.className = 'finding-list';
+
+    for (const tm of s.title_flags) {
+      const li = document.createElement('li');
+      const b = document.createElement('span');
+      b.className = 'badge badge-title';
+      b.textContent = 'Title / section';
+      li.appendChild(b);
+      li.appendChild(document.createTextNode(tm));
+      ul.appendChild(li);
+    }
+
+    for (const sl of s.slides) {
+      const li = document.createElement('li');
+      const slideLbl = document.createElement('strong');
+      slideLbl.textContent = `Slide ${sl.slide} (${sl.pos}) `;
+      li.appendChild(slideLbl);
+      sl.flags.forEach((f, idx) => {
+        if (idx > 0) li.appendChild(document.createTextNode('  |  '));
+        const b = document.createElement('span');
+        b.className = 'badge badge-' + f.kind;
+        b.textContent = f.label;
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(f.text));
+      });
+      ul.appendChild(li);
+    }
+
+    card.appendChild(ul);
+    container.appendChild(card);
+  }
+}
+
+function renderFindings(ck) {
+  const el = $('findings');
+  el.innerHTML = '';
+
+  if (!ck.has_problems) {
+    const p = document.createElement('p');
+    p.className = 'ok';
+    p.style.margin = '.6rem 0 .2rem';
+    p.textContent = 'No problems found — all slides converted cleanly.';
+    el.appendChild(p);
+    return;
+  }
+
+  const box = document.createElement('div');
+  box.className = 'findings-box';
+
+  const summary = document.createElement('p');
+  summary.className = 'findings-summary';
+  const bits = [];
+  if (ck.warnings.length) bits.push(`${ck.warnings.length} warning(s)`);
+  if (ck.n_address) bits.push(`${ck.n_address} item(s) to address`);
+  if (ck.n_verify) bits.push(`${ck.n_verify} item(s) to verify`);
+  summary.textContent = 'Checklist findings: ' + bits.join(', ') + '.';
+  box.appendChild(summary);
+
+  if (ck.warnings.length) {
+    const wh = document.createElement('h3');
+    wh.className = 'err';
+    wh.textContent = 'Warnings — the conversion may be incomplete';
+    box.appendChild(wh);
+    const wul = document.createElement('ul');
+    wul.className = 'finding-list';
+    for (const w of ck.warnings) {
+      const li = document.createElement('li');
+      li.className = 'err';
+      li.textContent = w;
+      wul.appendChild(li);
+    }
+    box.appendChild(wul);
+  }
+
+  renderPart(
+    box,
+    `Part 1 — Needs to be addressed (${ck.n_address})`,
+    'Kanji with no furigana, furigana the tool could not convert, duplicate or misplaced slides, and titles that conflict.',
+    ck.address
+  );
+  renderPart(
+    box,
+    `Part 2 — Needs to be verified (${ck.n_verify})`,
+    'Lines split automatically, furigana aligned automatically, titles with brackets or prefixes, and moved or rebuilt slides.',
+    ck.verify
+  );
+
+  if (ck.clean_songs.length && (ck.address.length || ck.verify.length)) {
+    const ch = document.createElement('h3');
+    ch.textContent = 'Songs with nothing flagged';
+    box.appendChild(ch);
+    const cp = document.createElement('p');
+    cp.className = 'part-hint';
+    cp.textContent = ck.clean_songs.join('、');
+    box.appendChild(cp);
+  }
+
+  el.appendChild(box);
 }
 
 $('go').addEventListener('click', async () => {
-  $('go').disabled = true; $('out').hidden = true; $('links').innerHTML = ''; logEl.textContent = ''; warnCount = 0;
-  $('status').className = ''; $('status').textContent = 'Converting... the page may pause for a while.';
+  $('go').disabled = true;
+  $('out').hidden = true;
+  clearLinks();
+  $('findings').innerHTML = '';
+  logEl.textContent = '';
+  $('prog-wrap').hidden = false;
+  setProgress(0, 'Reading input deck...');
+  $('status').className = '';
+  $('status').textContent = 'Converting...';
+
   try {
+    await yieldUI();
     await readInto('deck', '/work/deck.pptx');
-    if ($('tpl').files[0]) await readInto('tpl', '/work/template.pptx');
-    else { log('Using the built-in template.'); await fetchInto('assets/templates/MASTER_TEMPLATE.pptx', '/work/template.pptx'); }
+    setProgress(2, 'Loading template deck...');
+    await yieldUI();
+
+    if ($('tpl').files[0]) {
+      await readInto('tpl', '/work/template.pptx');
+    } else {
+      log('Using the built-in template.');
+      await fetchInto('assets/templates/MASTER_TEMPLATE.pptx', '/work/template.pptx');
+    }
+    setProgress(3, 'Loading font...');
+    await yieldUI();
+
     const ownFont = !!$('font').files[0];
-    if (ownFont) await readInto('font', '/work/font.ttc');
-    else { log('Loading the built-in free font (about 19 MB)...'); await fetchInto('assets/fonts/NotoSansCJK-Regular.ttc', '/work/bundled_font.ttc'); }
+    if (ownFont) {
+      await readInto('font', '/work/font.ttc');
+      setProgress(15, 'Loaded custom font.');
+    } else if (pyodide.FS.analyzePath('/work/bundled_font.ttc').exists) {
+      setProgress(15, 'Using cached built-in font.');
+    } else {
+      log('Loading the built-in free font (about 19 MB)...');
+      await fetchInto('assets/fonts/NotoSansCJK-Regular.ttc', '/work/bundled_font.ttc', (loaded, total) => {
+        const mb = (loaded / 1048576).toFixed(1);
+        if (total > 0) {
+          const tmb = (total / 1048576).toFixed(1);
+          setProgress(3 + 12 * (loaded / total), `Loading built-in font... (${mb} / ${tmb} MB)`);
+        } else {
+          setProgress(9, `Loading built-in font... (${mb} MB)`);
+        }
+      });
+    }
+
     pyodide.globals.set('font_arg', ownFont ? '/work/font.ttc' : null);
     pyodide.globals.set('log_js', m => log(m));
-    await new Promise(r => setTimeout(r, 50));
-    await pyodide.runPythonAsync(`
+    pyodide.globals.set('progress_js', handleProgress);
+    pyodide.globals.set('yield_js', yieldUI);
+    await yieldUI();
+
+    const resJson = await pyodide.runPythonAsync(`
 import sys
-sys.path.insert(0, '/pkg')
-from sanbi_reformat.web import run
-run('/work/deck.pptx', '/work/template.pptx', font_arg, '/work/out.pptx', '/work/out.docx', log=log_js)
+if '/pkg' not in sys.path:
+    sys.path.insert(0, '/pkg')
+from sanbi_reformat.web import run_async
+await run_async('/work/deck.pptx', '/work/template.pptx', font_arg, '/work/out.pptx', '/work/out.docx', log=log_js, on_progress=progress_js, yield_fn=yield_js)
 `);
+
+    const res = JSON.parse(resJson);
+    const ck = res.checklist;
     const base = ($('deck').files[0].name || 'deck.pptx').replace(/\.pptx$/i, '');
-    offer('/work/out.pptx', base + '_NEW.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-    offer('/work/out.docx', base + '_checklist.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+    offer('/work/out.pptx', base + '_NEW.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'Download ' + base + '_NEW.pptx', false);
+
+    if (ck.has_problems) {
+      offer('/work/out.docx', base + '_checklist.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Download checklist (.docx, optional)', true);
+      $('out-title').textContent = 'Done.';
+      $('out-hint').textContent = 'Review the items above, and double-click a lyric object in PowerPoint to refresh its preview.';
+    } else {
+      $('out-title').textContent = 'Done — no problems found.';
+      $('out-hint').textContent = 'Double-click a lyric object in PowerPoint to refresh its preview.';
+    }
+
+    renderFindings(ck);
     $('out').hidden = false;
-    if (warnCount) { $('status').textContent = 'Finished WITH WARNINGS (' + warnCount + ') - read the red lines below and the checklist.'; $('status').className = 'err'; }
-    else { $('status').textContent = 'Finished.'; $('status').className = 'ok'; }
-  } catch (e) { $('status').textContent = 'Something went wrong.'; $('status').className = 'err'; log(String(e), 'err'); }
+
+    if (ck.warnings.length) {
+      $('status').textContent = `Finished WITH WARNINGS (${ck.warnings.length}) — check the findings below.`;
+      $('status').className = 'err';
+    } else if (ck.has_problems) {
+      $('status').textContent = `Finished — ${ck.n_address + ck.n_verify} checklist item(s) to review below.`;
+      $('status').className = 'ok';
+    } else {
+      $('status').textContent = 'Finished with no problems.';
+      $('status').className = 'ok';
+    }
+  } catch (e) {
+    setProgress($('prog').value, 'Conversion failed.');
+    $('status').textContent = 'Something went wrong.';
+    $('status').className = 'err';
+    log(String(e), 'err');
+  }
   refresh();
 });
 boot();
