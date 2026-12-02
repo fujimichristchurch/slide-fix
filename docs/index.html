@@ -23,6 +23,9 @@
   .ok { color: var(--ok); } .err { color: var(--err); }
   a.dl { display:inline-block; margin: .4rem .6rem .2rem 0; padding: .6rem 1rem; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-weight:600; text-decoration:none; }
   details { margin-top: 1.4rem; color: var(--muted); }
+  details.advanced { margin-top: .25rem; color: var(--fg); }
+  details.advanced summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  .advanced-fields { padding-top: 1rem; }
 </style>
 </head>
 <body>
@@ -35,13 +38,18 @@
     <p class="hint">A small deck: title on slide 1, lyrics on the rest.</p>
     <input id="deck" type="file" accept=".pptx">
     <br><br>
-    <label for="tpl">2. Template deck (.pptx) &mdash; optional</label>
-    <p class="hint">Leave empty to use the built-in MASTER_TEMPLATE.pptx.</p>
-    <input id="tpl" type="file" accept=".pptx">
-    <br><br>
-    <label for="font">3. Font file &mdash; optional</label>
-    <p class="hint">Leave empty to use a built-in free font for the temporary previews. Or choose your own msgothic.ttc (it stays on your computer). Either way, open and save a slide in PowerPoint to replace its preview with Word's own.</p>
-    <input id="font" type="file" accept=".ttc,.ttf">
+    <details class="advanced">
+      <summary>Advanced options</summary>
+      <div class="advanced-fields">
+        <label for="tpl">Template deck (.pptx) &mdash; optional</label>
+        <p class="hint">Leave empty to use the built-in MASTER_TEMPLATE.pptx.</p>
+        <input id="tpl" type="file" accept=".pptx">
+        <br><br>
+        <label for="font">Font file &mdash; optional</label>
+        <p class="hint">Leave empty to use a built-in free font for the temporary previews. Or choose your own msgothic.ttc (it stays on your computer). Either way, open and save a slide in PowerPoint to replace its preview with Word's own.</p>
+        <input id="font" type="file" accept=".ttc,.ttf">
+      </div>
+    </details>
   </div>
 
   <p id="status">Loading the converter&hellip; (first time takes about a minute)</p>
@@ -89,7 +97,7 @@ async function boot() {
       if (!r.ok) throw new Error('Could not load ' + f + '.py');
       pyodide.FS.writeFile('/pkg/sanbi_reformat/' + f + '.py', await r.text());
     }
-    ready = true; $('status').textContent = 'Ready. Choose your three files, then press Convert.'; $('status').className = 'ok';
+    ready = true; $('status').textContent = 'Ready. Choose your song deck, then press Convert.'; $('status').className = 'ok';
     log('Ready.', 'ok'); refresh();
   } catch (e) { $('status').textContent = 'Could not start the converter.'; $('status').className = 'err'; log(String(e), 'err'); }
 }
