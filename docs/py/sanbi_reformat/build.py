@@ -155,172 +155,230 @@ def derive_bracket(tl):
 def norm_cmp(t): return re.sub(u'[\\s\u3000\uff08\uff09()]', '', t)
 
 
-def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp=12, ss=2, song_notes=None, progress=None):
+def _build_deck_steps(src_path, out_path, template_path, songs, repair, kept, font, ppp=12, ss=2, song_notes=None, progress=None):
+    yield {'phase': 'prepare'}
     work = tempfile.mkdtemp(prefix='sanbi_build_')
-    zipfile.ZipFile(src_path).extractall(work)
-    prs_in = Presentation(src_path)
-    SW, SH = prs_in.slide_width, prs_in.slide_height
-    tpl = Template(template_path, SW, SH)
-    F = Fonts(font, ppp, ss)
-    DB = DocBuilder(tpl)
-    # layout in the input deck with the template's layout name
-    layout_file = None
-    for lay in prs_in.slide_layouts:
-        if lay.name == tpl.layout_name: layout_file = os.path.basename(str(lay.part.partname)); break
-    if not layout_file: layout_file = os.path.basename(str(prs_in.slide_layouts[0].part.partname))
-    LAY = '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/%s"/>' % layout_file
+    tpl = None
+    try:
+        zipfile.ZipFile(src_path).extractall(work)
+        prs_in = Presentation(src_path)
+        SW, SH = prs_in.slide_width, prs_in.slide_height
+        tpl = Template(template_path, SW, SH)
+        F = Fonts(font, ppp, ss)
+        DB = DocBuilder(tpl)
+        # layout in the input deck with the template's layout name
+        layout_file = None
+        for lay in prs_in.slide_layouts:
+            if lay.name == tpl.layout_name: layout_file = os.path.basename(str(lay.part.partname)); break
+        if not layout_file: layout_file = os.path.basename(str(prs_in.slide_layouts[0].part.partname))
+        LAY = '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/%s"/>' % layout_file
 
-    def title_slide_xml(lines, sz):
-        x, y, w, h = tpl.title_xfrm or (int(SW * .0877), int(SH * .436), int(SW * .8246), int(SH * .128))
-        x, y, w, h = int(x * tpl.sx), int(y * tpl.sy), int(w * tpl.sx), int(h * tpl.sy)
-        runs = ''
-        for i, t in enumerate(lines):
-            if i: runs += '<a:br><a:rPr lang="ja-JP" altLang="en-US" sz="%d"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>%s</a:rPr></a:br>' % (sz, FONTS)
-            runs += '<a:r><a:rPr lang="ja-JP" altLang="en-US" sz="%d" dirty="0"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>' % (sz, FONTS, escape(t))
-        if len(lines) > 1: y, h = y + h - 2 * h, 2 * h
-        return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld %s><p:cSld>%s<p:spTree>%s<p:sp><p:nvSpPr><p:cNvPr id="2" name="タイトル 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr>'
-                '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm></p:spPr><p:txBody><a:bodyPr anchor="b"><a:normAutofit/></a:bodyPr><a:lstStyle/><a:p>%s</a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>%s</p:sld>') % (NS, BG, GRP, x, y, w, h, runs, tpl.timing)
+        def title_slide_xml(lines, sz):
+            x, y, w, h = tpl.title_xfrm or (int(SW * .0877), int(SH * .436), int(SW * .8246), int(SH * .128))
+            x, y, w, h = int(x * tpl.sx), int(y * tpl.sy), int(w * tpl.sx), int(h * tpl.sy)
+            runs = ''
+            for i, t in enumerate(lines):
+                if i: runs += '<a:br><a:rPr lang="ja-JP" altLang="en-US" sz="%d"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>%s</a:rPr></a:br>' % (sz, FONTS)
+                runs += '<a:r><a:rPr lang="ja-JP" altLang="en-US" sz="%d" dirty="0"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r>' % (sz, FONTS, escape(t))
+            if len(lines) > 1: y, h = y + h - 2 * h, 2 * h
+            return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld %s><p:cSld>%s<p:spTree>%s<p:sp><p:nvSpPr><p:cNvPr id="2" name="タイトル 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr>'
+                    '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm></p:spPr><p:txBody><a:bodyPr anchor="b"><a:normAutofit/></a:bodyPr><a:lstStyle/><a:p>%s</a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>%s</p:sld>') % (NS, BG, GRP, x, y, w, h, runs, tpl.timing)
 
-    def textbox(sid, geo, algn, text, sz, x=None, w=None):
-        gx, gy, gw, gh, gsz = geo
-        gx, gy, gw, gh = int(gx * tpl.sx), int(gy * tpl.sy), int(gw * tpl.sx), int(gh * tpl.sy)
-        if w is not None: gx, gw = x, w
-        return ('<p:sp><p:nvSpPr><p:cNvPr id="%d" name="タイトル %d"/><p:cNvSpPr txBox="1"><a:spLocks/></p:cNvSpPr><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
-                '<p:txBody><a:bodyPr vert="horz" lIns="68580" tIns="34290" rIns="68580" bIns="34290" rtlCol="0" anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="%s" defTabSz="685800"/>'
-                '<a:r><a:rPr lang="ja-JP" altLang="en-US" sz="%d" b="1" dirty="0"><a:solidFill><a:prstClr val="white"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>') % (sid, sid, gx, gy, gw, gh, algn, sz, FONTS, escape(text))
+        def textbox(sid, geo, algn, text, sz, x=None, w=None):
+            gx, gy, gw, gh, gsz = geo
+            gx, gy, gw, gh = int(gx * tpl.sx), int(gy * tpl.sy), int(gw * tpl.sx), int(gh * tpl.sy)
+            if w is not None: gx, gw = x, w
+            return ('<p:sp><p:nvSpPr><p:cNvPr id="%d" name="タイトル %d"/><p:cNvSpPr txBox="1"><a:spLocks/></p:cNvSpPr><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+                    '<p:txBody><a:bodyPr vert="horz" lIns="68580" tIns="34290" rIns="68580" bIns="34290" rtlCol="0" anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="%s" defTabSz="685800"/>'
+                    '<a:r><a:rPr lang="ja-JP" altLang="en-US" sz="%d" b="1" dirty="0"><a:solidFill><a:prstClr val="white"/></a:solidFill>%s</a:rPr><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>') % (sid, sid, gx, gy, gw, gh, algn, sz, FONTS, escape(text))
 
-    def lyric_slide_xml(fx, fy, fcx, fcy, imgW, imgH, bracket, bsz, bx, bw, pageno):
-        ole = ('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="オブジェクト 6"/><p:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
-               '<p:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole">'
-               '<p:oleObj name="Document" r:id="rId3" imgW="%d" imgH="%d" progId="Word.Document.12"><p:embed/><p:pic><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
-               '<p:blipFill><a:blip r:embed="rId4"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:oleObj>'
-               '</a:graphicData></a:graphic></p:graphicFrame>') % (fx, fy, fcx, fcy, imgW, imgH, fx, fy, fcx, fcy)
-        psz = max(1000, int(tpl.page[4] * tpl.sy))
-        return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld %s><p:cSld>%s<p:spTree>%s%s%s%s</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>') % (
-            NS, BG, GRP, ole, textbox(2, tpl.page, 'r', pageno, psz), textbox(5, tpl.bracket, 'ctr', bracket, bsz, x=bx, w=bw))
+        def lyric_slide_xml(fx, fy, fcx, fcy, imgW, imgH, bracket, bsz, bx, bw, pageno):
+            ole = ('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="オブジェクト 6"/><p:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
+                   '<p:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole">'
+                   '<p:oleObj name="Document" r:id="rId3" imgW="%d" imgH="%d" progId="Word.Document.12"><p:embed/><p:pic><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
+                   '<p:blipFill><a:blip r:embed="rId4"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:oleObj>'
+                   '</a:graphicData></a:graphic></p:graphicFrame>') % (fx, fy, fcx, fcy, imgW, imgH, fx, fy, fcx, fcy)
+            psz = max(1000, int(tpl.page[4] * tpl.sy))
+            return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld %s><p:cSld>%s<p:spTree>%s%s%s%s</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>') % (
+                NS, BG, GRP, ole, textbox(2, tpl.page, 'r', pageno, psz), textbox(5, tpl.bracket, 'ctr', bracket, bsz, x=bx, w=bw))
 
-    pres_path = work + '/ppt/presentation.xml'
-    pres = open(pres_path, encoding='utf8').read()
-    rels_path = work + '/ppt/_rels/presentation.xml.rels'
-    rels = open(rels_path, encoding='utf8').read()
-    ct_path = work + '/[Content_Types].xml'
-    ct = open(ct_path, encoding='utf8').read()
-    old_ids = re.findall(r'<p:sldId id="(\d+)" r:id="(rId\d+)"/>', pres)
-    keep_nums = sorted(set(n for _, sl in kept for n in sl))
-    keep_ids = [old_ids[n - 1] for n in keep_nums]
-    drop_rids = [r for k, (i, r) in enumerate(old_ids) if (k + 1) not in keep_nums]
-    for r in drop_rids: rels = re.sub(r'<Relationship Id="%s"[^>]*/>' % r, '', rels)
-    rid_n = 5000; sld_id = 1000; slide_no = 100000; emb_no = 1000; img_no = 1000
-    new_entries = []; sections = []; checklist = []; ct_over = ''
-    global_idx = len(keep_nums)
-    sig_index = {}
-    song_notes = song_notes or []
-    os.makedirs(work + '/ppt/embeddings', exist_ok=True); os.makedirs(work + '/ppt/media', exist_ok=True)
-    S = tpl.scale; YC = int(SH * CENTER_Y)
+        pres_path = work + '/ppt/presentation.xml'
+        pres = open(pres_path, encoding='utf8').read()
+        rels_path = work + '/ppt/_rels/presentation.xml.rels'
+        rels = open(rels_path, encoding='utf8').read()
+        ct_path = work + '/[Content_Types].xml'
+        ct = open(ct_path, encoding='utf8').read()
+        old_ids = re.findall(r'<p:sldId id="(\d+)" r:id="(rId\d+)"/>', pres)
+        keep_nums = sorted(set(n for _, sl in kept for n in sl))
+        keep_ids = [old_ids[n - 1] for n in keep_nums]
+        drop_rids = [r for k, (i, r) in enumerate(old_ids) if (k + 1) not in keep_nums]
+        for r in drop_rids: rels = re.sub(r'<Relationship Id="%s"[^>]*/>' % r, '', rels)
+        rid_n = 5000; sld_id = 1000; slide_no = 100000; emb_no = 1000; img_no = 1000
+        new_entries = []; sections = []; checklist = []; ct_over = ''
+        global_idx = len(keep_nums)
+        sig_index = {}
+        song_notes = song_notes or []
+        os.makedirs(work + '/ppt/embeddings', exist_ok=True); os.makedirs(work + '/ppt/media', exist_ok=True)
+        S = tpl.scale; YC = int(SH * CENTER_Y)
 
-    for si, s in enumerate(songs):
-        if progress: progress(si + 1, len(songs), s['section'])
-        tl = s['title_lines']; title_plain = ' '.join(tl)
-        sec = {'name': title_plain, 'items': [], 'start': global_idx + 1}
-        tflags = []
-        if re.search(u'[\uff08(\uff09)]', title_plain): tflags.append(u'Title contains brackets / furigana / English in brackets (%s). Check what the title slide and the footer 「 」 should say.' % title_plain)
-        if len(tl) > 1: tflags.append(u'Title was on more than one line (%s); kept as separate lines.' % u' / '.join(tl))
-        if re.match(u'^(讃美歌|新聖歌)', title_plain): tflags.append(u'Title has a hymn-book prefix (%s). Decide whether the prefix belongs in the title.' % title_plain)
-        if norm_cmp(s['section']) != norm_cmp(title_plain) and not s['title_slide_src']:
-            tflags.append(u'Title on the slide (%s) differs from the section name (%s).' % (title_plain, s['section']))
-        for k, v in repair.items():
-            if k.startswith(s['section']) and str(s['src']) in k and v: tflags.append(v)
-        for n in song_notes:
-            if n['src'] == s['src']: tflags.append(n['note'])
-        bracket_text = s['bracket'] or derive_bracket(tl)
-        bracket = u'\u300c' + bracket_text + u'\u300d'
-        em = line_w([('t', max(tl, key=lambda x: line_w([('t', x)])))])
-        tw_pt = (tpl.title_xfrm[2] * tpl.sx if tpl.title_xfrm else SW * .8246) / 12700.0
-        tsz = max(2400, int(min(4500, (tw_pt * 0.95 / max(em, 1)) * 100) // 100 * 100))
+        song_pages = [[(b, chunk) for b in s['blocks'] for chunk in chunk_block(b['lines'])] for s in songs]
+        total_out = sum(1 + len(p) for p in song_pages)
+        total_weight = sum(0.2 + len(p) * 1.0 for p in song_pages)
+        built_slides = 0
+        done_weight = 0.0
 
-        def emit(xml, rels_xml):
-            nonlocal slide_no, rid_n, sld_id, ct_over
-            fn = 'slide%d.xml' % slide_no
-            open(work + '/ppt/slides/' + fn, 'w', encoding='utf8').write(xml)
-            open(work + '/ppt/slides/_rels/' + fn + '.rels', 'w', encoding='utf8').write(rels_xml)
-            ct_over += '<Override PartName="/ppt/slides/%s" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' % fn
-            rid = 'rId%d' % rid_n; rid_n += 1; sid = sld_id; sld_id += 1
-            new_entries.append((sid, rid, fn)); sec['items'].append(sid); slide_no += 1
-        relhead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        emit(title_slide_xml(tl, tsz), relhead + LAY + '</Relationships>')
-        global_idx += 1
-        pages = []
-        for b in s['blocks']:
-            for chunk in chunk_block(b['lines']): pages.append((b, chunk))
-        N = len(pages); song_flags = []
-        for pi, (b, chunk) in enumerate(pages):
-            lines = [l['items'] for l in chunk]
-            maxw = max(line_w(l) for l in lines)
-            wpt = max(maxw * 20 * 1.03 + 6, 100.0); hpt = len(lines) * LINE_PT
-            imgW, imgH = int(wpt * 12700), int(hpt * 12700)
-            sc = S * (0.86 if len(lines) >= 5 else 1.0)
-            fcx, fcy = int(imgW * sc), int(imgH * sc)
-            fx = SW // 2 - fcx // 2
-            fy = max(int(YC - fcy / 2), int(SH * 0.016))
-            if len(lines) >= 5: fy = min(fy, int(SH * 0.836) - fcy)
-            e, i_ = emb_no, img_no; emb_no += 1; img_no += 1
-            DB.build(lines, int(wpt * 20), work + '/ppt/embeddings/Microsoft_Word_Document%d.docx' % e)
-            render_preview(F, lines, wpt, hpt, work + '/ppt/media/sr_image%d.png' % i_)
-            bgeo = tpl.bracket
-            bw = int(bgeo[2] * tpl.sx); bem = line_w([('t', bracket)]); bsz = max(1000, int(bgeo[4] * tpl.sy))
-            need = bem * bsz / 100.0 * 12700 * 1.1 + 200000
-            if need > bw:
-                bw = int(min(SW * 0.5, need))
-                if need > SW * 0.5: bsz = max(1400, int(SW * 0.5 / 12700 / 1.1 / bem * 100))
-            bx = SW // 2 - bw // 2
-            pageno = '%d/%d' % (pi + 1, N)
-            xml = lyric_slide_xml(fx, fy, fcx, fcy, imgW, imgH, bracket, bsz, bx, bw, pageno)
-            rl = (relhead + LAY + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/Microsoft_Word_Document%d.docx"/>'
-                  '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/sr_image%d.png"/></Relationships>') % (e, i_)
-            emit(xml, rl); global_idx += 1
-            fl = []
-            if any(l['wrapped'] for l in chunk): fl.append(('para', u'Run-on lines were auto-split here - check the line breaks:', [line_text(l['items']) for l in chunk if l['wrapped']]))
-            miss = [line_text(l['items']) for l in chunk if l['miss']]
-            if miss: fl.append(('furi', u'Kanji without furigana:', miss))
-            if pi == 0 or pages[pi - 1][0] is not b:
-                for kind, msg in b['notes']:
-                    if kind in ('furi_box', 'align_fail', 'align', 'redundant'): fl.append(('other', msg, []))
-            if fl: song_flags.append({'slide': global_idx, 'pos': pageno, 'flags': fl})
-            sig_index.setdefault(norm_cmp(''.join(line_text(l['items']) for l in chunk)), []).append((title_plain, global_idx))
-        sec['end'] = global_idx; sections.append(sec)
-        checklist.append({'song': title_plain, 'first': sec['start'], 'last': sec['end'], 'title_flags': tflags, 'slides': song_flags, 'n': N, 'src': s['src']})
+        for si, s in enumerate(songs):
+            if progress: progress(si + 1, len(songs), s['section'])
+            tl = s['title_lines']; title_plain = ' '.join(tl)
+            sec = {'name': title_plain, 'items': [], 'start': global_idx + 1}
+            tflags = []
+            if re.search(u'[\uff08(\uff09)]', title_plain): tflags.append(u'Title contains brackets / furigana / English in brackets (%s). Check what the title slide and the footer 「 」 should say.' % title_plain)
+            if len(tl) > 1: tflags.append(u'Title was on more than one line (%s); kept as separate lines.' % u' / '.join(tl))
+            if re.match(u'^(讃美歌|新聖歌)', title_plain): tflags.append(u'Title has a hymn-book prefix (%s). Decide whether the prefix belongs in the title.' % title_plain)
+            if norm_cmp(s['section']) != norm_cmp(title_plain) and not s['title_slide_src']:
+                tflags.append(u'Title on the slide (%s) differs from the section name (%s).' % (title_plain, s['section']))
+            for k, v in repair.items():
+                if k.startswith(s['section']) and str(s['src']) in k and v: tflags.append(v)
+            for n in song_notes:
+                if n['src'] == s['src']: tflags.append(n['note'])
+            bracket_text = s['bracket'] or derive_bracket(tl)
+            bracket = u'\u300c' + bracket_text + u'\u300d'
+            em = line_w([('t', max(tl, key=lambda x: line_w([('t', x)])))])
+            tw_pt = (tpl.title_xfrm[2] * tpl.sx if tpl.title_xfrm else SW * .8246) / 12700.0
+            tsz = max(2400, int(min(4500, (tw_pt * 0.95 / max(em, 1)) * 100) // 100 * 100))
 
-    dups = {}
-    for sig, lst in sig_index.items():
-        songs_in = sorted(set(t for t, g in lst))
-        if len(songs_in) > 1 and len(sig) > 12:
-            for t, g in lst: dups.setdefault(t, set()).update(x for x in songs_in if x != t)
-    for c in checklist:
-        if c['song'] in dups: c['title_flags'].append(u"Some lyric slides are identical to slides in another section with a similar name. Check for duplicates.")
+            def emit(xml, rels_xml):
+                nonlocal slide_no, rid_n, sld_id, ct_over
+                fn = 'slide%d.xml' % slide_no
+                open(work + '/ppt/slides/' + fn, 'w', encoding='utf8').write(xml)
+                open(work + '/ppt/slides/_rels/' + fn + '.rels', 'w', encoding='utf8').write(rels_xml)
+                ct_over += '<Override PartName="/ppt/slides/%s" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' % fn
+                rid = 'rId%d' % rid_n; rid_n += 1; sid = sld_id; sld_id += 1
+                new_entries.append((sid, rid, fn)); sec['items'].append(sid); slide_no += 1
 
-    for sid, rid, fn in new_entries:
-        rels = rels.replace('</Relationships>', '<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/%s"/></Relationships>' % (rid, fn))
-    lst = ''.join('<p:sldId id="%s" r:id="%s"/>' % x for x in keep_ids) + ''.join('<p:sldId id="%d" r:id="%s"/>' % (sid, rid) for sid, rid, fn in new_entries)
-    pres = re.sub(r'<p:sldIdLst>.*?</p:sldIdLst>', '<p:sldIdLst>' + lst + '</p:sldIdLst>', pres, flags=re.S)
-    m = re.search(r'<p14:sectionLst[^>]*>.*?</p14:sectionLst>', pres, re.S)
-    if m:
-        secxml = m.group(0)
-        head = re.match(r'<p14:sectionLst[^>]*>', secxml).group(0)
-        old_secs = re.findall(r'<p14:section .*?</p14:section>', secxml, re.S)
-        newsec = head + ''.join(old_secs[:len(kept)])
-        for sec in sections:
-            newsec += '<p14:section name="%s" id="{%s}"><p14:sldIdLst>%s</p14:sldIdLst></p14:section>' % (escape(sec['name'], {'"': '&quot;'}), str(uuid.uuid4()).upper(), ''.join('<p14:sldId id="%d"/>' % i for i in sec['items']))
-        pres = pres.replace(secxml, newsec + '</p14:sectionLst>')
-    open(pres_path, 'w', encoding='utf8').write(pres)
-    open(rels_path, 'w', encoding='utf8').write(rels)
-    if 'Extension="png"' not in ct: ct = ct.replace('<Default Extension="rels"', '<Default Extension="png" ContentType="image/png"/><Default Extension="rels"')
-    if 'Extension="docx"' not in ct: ct = ct.replace('<Default Extension="rels"', '<Default Extension="docx" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/><Default Extension="rels"')
-    ct = ct.replace('</Types>', ct_over + '</Types>')
-    open(ct_path, 'w', encoding='utf8').write(ct)
-    # drop orphaned old slides/parts, then zip
-    _clean_and_zip(work, out_path)
-    shutil.rmtree(work, ignore_errors=True); shutil.rmtree(tpl.skel, ignore_errors=True)
-    return {'checklist': checklist, 'total': global_idx, 'fallback_chars': ''.join(sorted(F.fallback_chars)), 'font_kind': F.kind}
+            pages = song_pages[si]
+            N = len(pages); song_flags = []
+            yield {
+                'phase': 'build',
+                'slide_kind': 'title',
+                'song_index': si + 1,
+                'song_count': len(songs),
+                'song_title': title_plain,
+                'lyric_index': 0,
+                'lyric_count': N,
+                'output_slide': built_slides + 1,
+                'total_slides': total_out,
+                'done_weight': done_weight,
+                'total_weight': total_weight,
+            }
+            relhead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            emit(title_slide_xml(tl, tsz), relhead + LAY + '</Relationships>')
+            global_idx += 1
+            built_slides += 1
+            done_weight += 0.2
+
+            for pi, (b, chunk) in enumerate(pages):
+                yield {
+                    'phase': 'build',
+                    'slide_kind': 'lyric',
+                    'song_index': si + 1,
+                    'song_count': len(songs),
+                    'song_title': title_plain,
+                    'lyric_index': pi + 1,
+                    'lyric_count': N,
+                    'output_slide': built_slides + 1,
+                    'total_slides': total_out,
+                    'done_weight': done_weight,
+                    'total_weight': total_weight,
+                }
+                lines = [l['items'] for l in chunk]
+                maxw = max(line_w(l) for l in lines)
+                wpt = max(maxw * 20 * 1.03 + 6, 100.0); hpt = len(lines) * LINE_PT
+                imgW, imgH = int(wpt * 12700), int(hpt * 12700)
+                sc = S * (0.86 if len(lines) >= 5 else 1.0)
+                fcx, fcy = int(imgW * sc), int(imgH * sc)
+                fx = SW // 2 - fcx // 2
+                fy = max(int(YC - fcy / 2), int(SH * 0.016))
+                if len(lines) >= 5: fy = min(fy, int(SH * 0.836) - fcy)
+                e, i_ = emb_no, img_no; emb_no += 1; img_no += 1
+                DB.build(lines, int(wpt * 20), work + '/ppt/embeddings/Microsoft_Word_Document%d.docx' % e)
+                render_preview(F, lines, wpt, hpt, work + '/ppt/media/sr_image%d.png' % i_)
+                bgeo = tpl.bracket
+                bw = int(bgeo[2] * tpl.sx); bem = line_w([('t', bracket)]); bsz = max(1000, int(bgeo[4] * tpl.sy))
+                need = bem * bsz / 100.0 * 12700 * 1.1 + 200000
+                if need > bw:
+                    bw = int(min(SW * 0.5, need))
+                    if need > SW * 0.5: bsz = max(1400, int(SW * 0.5 / 12700 / 1.1 / bem * 100))
+                bx = SW // 2 - bw // 2
+                pageno = '%d/%d' % (pi + 1, N)
+                xml = lyric_slide_xml(fx, fy, fcx, fcy, imgW, imgH, bracket, bsz, bx, bw, pageno)
+                rl = (relhead + LAY + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/Microsoft_Word_Document%d.docx"/>'
+                      '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/sr_image%d.png"/></Relationships>') % (e, i_)
+                emit(xml, rl); global_idx += 1
+                built_slides += 1
+                done_weight += 1.0
+                fl = []
+                if any(l['wrapped'] for l in chunk): fl.append(('para', u'Run-on lines were auto-split here - check the line breaks:', [line_text(l['items']) for l in chunk if l['wrapped']]))
+                miss = [line_text(l['items']) for l in chunk if l['miss']]
+                if miss: fl.append(('furi', u'Kanji without furigana:', miss))
+                if pi == 0 or pages[pi - 1][0] is not b:
+                    for kind, msg in b['notes']:
+                        if kind in ('furi_box', 'align_fail', 'align', 'redundant'): fl.append(('other', msg, []))
+                if fl: song_flags.append({'slide': global_idx, 'pos': pageno, 'flags': fl})
+                sig_index.setdefault(norm_cmp(''.join(line_text(l['items']) for l in chunk)), []).append((title_plain, global_idx))
+            sec['end'] = global_idx; sections.append(sec)
+            checklist.append({'song': title_plain, 'first': sec['start'], 'last': sec['end'], 'title_flags': tflags, 'slides': song_flags, 'n': N, 'src': s['src']})
+
+        dups = {}
+        for sig, lst in sig_index.items():
+            songs_in = sorted(set(t for t, g in lst))
+            if len(songs_in) > 1 and len(sig) > 12:
+                for t, g in lst: dups.setdefault(t, set()).update(x for x in songs_in if x != t)
+        for c in checklist:
+            if c['song'] in dups: c['title_flags'].append(u"Some lyric slides are identical to slides in another section with a similar name. Check for duplicates.")
+
+        for sid, rid, fn in new_entries:
+            rels = rels.replace('</Relationships>', '<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/%s"/></Relationships>' % (rid, fn))
+        lst = ''.join('<p:sldId id="%s" r:id="%s"/>' % x for x in keep_ids) + ''.join('<p:sldId id="%d" r:id="%s"/>' % (sid, rid) for sid, rid, fn in new_entries)
+        pres = re.sub(r'<p:sldIdLst>.*?</p:sldIdLst>', '<p:sldIdLst>' + lst + '</p:sldIdLst>', pres, flags=re.S)
+        m = re.search(r'<p14:sectionLst[^>]*>.*?</p14:sectionLst>', pres, re.S)
+        if m:
+            secxml = m.group(0)
+            head = re.match(r'<p14:sectionLst[^>]*>', secxml).group(0)
+            old_secs = re.findall(r'<p14:section .*?</p14:section>', secxml, re.S)
+            newsec = head + ''.join(old_secs[:len(kept)])
+            for sec in sections:
+                newsec += '<p14:section name="%s" id="{%s}"><p14:sldIdLst>%s</p14:sldIdLst></p14:section>' % (escape(sec['name'], {'"': '&quot;'}), str(uuid.uuid4()).upper(), ''.join('<p14:sldId id="%d"/>' % i for i in sec['items']))
+            pres = pres.replace(secxml, newsec + '</p14:sectionLst>')
+        open(pres_path, 'w', encoding='utf8').write(pres)
+        open(rels_path, 'w', encoding='utf8').write(rels)
+        if 'Extension="png"' not in ct: ct = ct.replace('<Default Extension="rels"', '<Default Extension="png" ContentType="image/png"/><Default Extension="rels"')
+        if 'Extension="docx"' not in ct: ct = ct.replace('<Default Extension="rels"', '<Default Extension="docx" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/><Default Extension="rels"')
+        ct = ct.replace('</Types>', ct_over + '</Types>')
+        open(ct_path, 'w', encoding='utf8').write(ct)
+        yield {
+            'phase': 'package',
+            'output_slide': total_out,
+            'total_slides': total_out,
+            'done_weight': total_weight,
+            'total_weight': total_weight,
+        }
+        # drop orphaned old slides/parts, then zip
+        _clean_and_zip(work, out_path)
+        return {'checklist': checklist, 'total': global_idx, 'fallback_chars': ''.join(sorted(F.fallback_chars)), 'font_kind': F.kind}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        if tpl is not None:
+            shutil.rmtree(tpl.skel, ignore_errors=True)
+
+
+def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp=12, ss=2, song_notes=None, progress=None):
+    gen = _build_deck_steps(src_path, out_path, template_path, songs, repair, kept, font, ppp, ss, song_notes, progress)
+    while True:
+        try:
+            next(gen)
+        except StopIteration as e:
+            return e.value
 
 
 def _clean_and_zip(work, out_path):
