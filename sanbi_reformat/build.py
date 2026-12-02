@@ -155,32 +155,6 @@ def derive_bracket(tl):
 def norm_cmp(t): return re.sub(u'[\\s\u3000\uff08\uff09()]', '', t)
 
 
-def _refresh_word_objects_post_build(out_path):
-    """Optional desktop hook to refresh embedded Word OLE objects after writing out_path."""
-    abs_out = os.path.abspath(out_path)
-    if sys.platform == 'darwin':
-        escaped = abs_out.replace('\\', '\\\\').replace('"', '\\"')
-        script = (
-            'tell application "Microsoft PowerPoint"\n'
-            '    activate\n'
-            '    open POSIX file "%s"\n'
-            '    delay 1\n'
-            '    save active presentation\n'
-            'end tell'
-        ) % escaped
-        subprocess.run(['osascript', '-e', script], check=False)
-    elif sys.platform.startswith('win'):
-        try:
-            import win32com.client
-            app = win32com.client.Dispatch('PowerPoint.Application')
-            app.Visible = True
-            prs = app.Presentations.Open(abs_out)
-            prs.Save()
-            prs.Close()
-        except Exception as e:
-            print('Post-build Word refresh skipped:', e, file=sys.stderr)
-
-
 def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp=12, ss=2, song_notes=None, progress=None):
     work = tempfile.mkdtemp(prefix='sanbi_build_')
     zipfile.ZipFile(src_path).extractall(work)
@@ -335,7 +309,7 @@ def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp
         old_secs = re.findall(r'<p14:section .*?</p14:section>', secxml, re.S)
         newsec = head + ''.join(old_secs[:len(kept)])
         for sec in sections:
-            newsec += '<p14:section name="%s" id="{%s}"><p14:sldIdLst>%s</p14:sldIdLst></p14:section>' % (escape(sec['name'], {'"': '&quot;'}), str(uuid.uuid4()).upper(), ''.join('<p:sldId id="%d"/>' % i for i in sec['items']))
+            newsec += '<p14:section name="%s" id="{%s}"><p14:sldIdLst>%s</p14:sldIdLst></p14:section>' % (escape(sec['name'], {'"': '&quot;'}), str(uuid.uuid4()).upper(), ''.join('<p14:sldId id="%d"/>' % i for i in sec['items']))
         pres = pres.replace(secxml, newsec + '</p14:sectionLst>')
     open(pres_path, 'w', encoding='utf8').write(pres)
     open(rels_path, 'w', encoding='utf8').write(rels)
@@ -345,22 +319,8 @@ def build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp
     open(ct_path, 'w', encoding='utf8').write(ct)
     # drop orphaned old slides/parts, then zip
     _clean_and_zip(work, out_path)
-    if os.environ.get('SANBI_AUTO_REFRESH_WORD') == '1':
-        _refresh_word_objects_post_build(out_path)
     shutil.rmtree(work, ignore_errors=True); shutil.rmtree(tpl.skel, ignore_errors=True)
     return {'checklist': checklist, 'total': global_idx, 'fallback_chars': ''.join(sorted(F.fallback_chars)), 'font_kind': F.kind}
-
-
-def _build_deck_steps(src_path, out_path, template_path, songs, repair, kept, font, ppp=12, ss=2, song_notes=None, progress=None):
-    """Yield incremental build steps for async / Pyodide runners."""
-    def step_progress(cur, tot, label):
-        if progress:
-            progress(cur, tot, label)
-
-    step_progress(0, len(songs), 'Preparing deck build')
-    yield ('init', 0, len(songs), 'Preparing deck build')
-    res = build_deck(src_path, out_path, template_path, songs, repair, kept, font, ppp, ss, song_notes, progress=step_progress)
-    yield ('done', len(songs), len(songs), res)
 
 
 def _clean_and_zip(work, out_path):

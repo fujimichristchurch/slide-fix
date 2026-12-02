@@ -39,50 +39,6 @@ def _split(data):
             if tm or sl: out[kind].append((s, tm, sl))
     return out
 
-def summarize_checklist(data, warnings=None):
-    """Return a JSON-serializable summary of checklist findings and warnings."""
-    parts = _split(data)
-    def fmt_part(items):
-        res = []
-        for s, tm, sl in items:
-            res.append({
-                'song': s['song'],
-                'first': s['first'],
-                'last': s['last'],
-                'title_flags': list(tm),
-                'slides': [
-                    {
-                        'slide': slide,
-                        'pos': pos,
-                        'flags': [
-                            {
-                                'kind': f[0],
-                                'label': LABEL[f[0]],
-                                'text': f[1] if f[0] == 'other' else ' / '.join(f[2]),
-                            }
-                            for f in fl
-                        ],
-                    }
-                    for slide, pos, fl in sl
-                ],
-            })
-        return res
-    address = fmt_part(parts['address'])
-    verify = fmt_part(parts['verify'])
-    n_address = sum(len(s['title_flags']) + sum(len(sl['flags']) for sl in s['slides']) for s in address)
-    n_verify = sum(len(s['title_flags']) + sum(len(sl['flags']) for sl in s['slides']) for s in verify)
-    w = list(warnings or [])
-    clean = [s['song'] for s in data['checklist'] if not [m for m in s['title_flags'] if not m.startswith('No title was found')] and not s['slides']]
-    return {
-        'warnings': w,
-        'address': address,
-        'verify': verify,
-        'n_address': n_address,
-        'n_verify': n_verify,
-        'clean_songs': clean,
-        'has_problems': bool(w or n_address or n_verify),
-    }
-
 def _song_block(d, s, tm, sl):
     h = d.add_heading(level=3); _run(h, s['song'], True, size=12.5); _run(h, '   (slides %d-%d)' % (s['first'], s['last']), color=GREY, size=10)
     for m in tm:

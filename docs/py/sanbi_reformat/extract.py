@@ -312,8 +312,8 @@ def process_block(b, max_em=None):
     return out, notes, verse
 
 # ---------------------------------------------------------------- build songs
-def _extract_songs_steps(path, overrides=None, keep_first=0, limit=None, max_em=None):
-    """Generator yielding extraction progress dicts; returns (songs, repair_notes, kept_sections)."""
+def extract_songs(path, overrides=None, keep_first=0, limit=None, max_em=None):
+    """Return (songs, repair_notes, kept_sections). overrides: dict (see examples/sanbi_overrides.json)."""
     global slides, SLIDE_W, MANUAL, MANUAL_NOTE, RUBY_Y_MAX, RUBY_LINE1
     del WARNINGS[:]
     ov = overrides or {}
@@ -373,23 +373,9 @@ def _extract_songs_steps(path, overrides=None, keep_first=0, limit=None, max_em=
         s['bracket'] = br
         s['lyric_src'] = lyric_slides
         songs.append(s)
-    total_src = sum(len(s['lyric_src']) for s in songs)
-    yield {'phase': 'extract_scan', 'song_count': len(songs), 'total': total_src}
-    done = 0
-    for si, s in enumerate(songs):
+    for s in songs:
         ttl = ' '.join(s['title_lines'])
-        for xi, x in enumerate(s['lyric_src']):
-            yield {
-                'phase': 'extract',
-                'song_index': si + 1,
-                'song_count': len(songs),
-                'song_title': ttl,
-                'slide_num': x,
-                'slide_in_song': xi + 1,
-                'song_slides': len(s['lyric_src']),
-                'current': done,
-                'total': total_src,
-            }
+        for x in s['lyric_src']:
             b = extract_block(x, ttl)
             lines, notes, v = process_block(b, max_em)
             s['blocks'].append({'src': x, 'lines': lines, 'notes': notes})
@@ -397,18 +383,8 @@ def _extract_songs_steps(path, overrides=None, keep_first=0, limit=None, max_em=
                 warn(u'NO LYRICS FOUND on slide %d of "%s". The slide layout was not recognised, so nothing was converted for it.' % (x, ttl))
             for kind, msg in notes:
                 if kind == 'furi_box': warn(u'Slide %d ("%s"): %s' % (x, ttl, msg))
-            done += 1
         if not s['lyric_src']:
             warn(u'"%s" has a title slide but no lyric slides.' % ttl)
         elif not any(l for b in s['blocks'] for l in b['lines']):
             warn(u'NOTHING WAS CONVERTED for "%s": no lyric text was recognised on any of its %d lyric slide(s).' % (ttl, len(s['lyric_src'])))
     return songs, repair, kept
-
-def extract_songs(path, overrides=None, keep_first=0, limit=None, max_em=None):
-    """Return (songs, repair_notes, kept_sections). overrides: dict (see examples/sanbi_overrides.json)."""
-    gen = _extract_songs_steps(path, overrides, keep_first, limit, max_em)
-    while True:
-        try:
-            next(gen)
-        except StopIteration as e:
-            return e.value
