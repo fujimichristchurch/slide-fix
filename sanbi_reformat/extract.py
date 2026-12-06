@@ -5,7 +5,7 @@ from pptx import Presentation
 from pptx.util import Emu
 
 
-slides = []; SLIDE_W = 0; MANUAL = {}; MANUAL_NOTE = {}; RUBY_Y_MAX = {}; RUBY_LINE1 = set()
+slides = []; SLIDE_W = 0; SLIDE_H = 0; MANUAL = {}; MANUAL_NOTE = {}; RUBY_Y_MAX = {}; RUBY_LINE1 = set()
 
 def read_sections(path):
     """[(name, [slide numbers])] using the deck's own PowerPoint sections."""
@@ -35,7 +35,8 @@ def is_title_name(sh):
     return re.match(u'^(Title|タイトル|TextBox)', sh.name) is not None
 
 def classify(slide):
-    d = {'ole': [], 'title': [], 'bracket': [], 'page': [], 'ruby': [], 'lyric': [], 'empty': []}
+    d = {'ole': [], 'title': [], 'bracket': [], 'page': [], 'ruby': [], 'lyric': [], 'empty': [], 'footer': []}
+    cands = []
     for sh in slide.shapes:
         if is_ole(sh): d['ole'].append(sh); continue
         if not sh.has_text_frame: continue
@@ -45,7 +46,18 @@ def classify(slide):
         if PAGE_RE.match(t): d['page'].append(sh); continue
         if BRK_RE.match(t): d['bracket'].append(sh); continue
         if KANA_ONLY.match(t) and sh.height < 450000 and sh.width < 1400000 and not sh.is_placeholder: d['ruby'].append(sh); continue
-        d['title' if is_title_name(sh) else 'lyric'].append(sh)
+        cands.append((sh, t))
+    foot_y = 0.80 * SLIDE_H if SLIDE_H else None
+    for sh, t in cands:
+        foot = foot_y is not None and sh.top is not None and sh.top > foot_y
+        if foot and re.match(r'^\s*\d{1,3}\s*$', t): d['page'].append(sh); continue       # plain page number in the footer zone
+        named_title = re.match(u'^(Title|タイトル)', sh.name) is not None
+        textbox = sh.name.startswith('TextBox')
+        if named_title or (len(cands) == 1 and textbox): d['title'].append(sh)
+        elif textbox and foot: d['title'].append(sh); d['footer'].append(sh)        # song name written at the bottom
+        elif textbox and not d['ole']: d['lyric'].append(sh)                          # slides of plain text boxes: these are the lyrics
+        elif textbox: d['title'].append(sh)
+        else: d['lyric'].append(sh)
     return d
 
 # ---------------------------------------------------------------- per-slide lyric extraction
@@ -219,6 +231,65 @@ def is_fragment_slide(slide):
     try: return try_fragments(slide) is not None
     except Exception: return False
 
+
+def try_wide_lines(shapes, boxes):
+    """One text box per lyric line (any alignment) and small furigana boxes above. Character positions are
+    estimated from the font size (every character one em wide). Returns (raw_lines, notes) or None."""
+    if not shapes or not boxes: return None
+    info = []
+    for sh in shapes:
+        txt = shape_text(sh).replace('\x0b', '')
+        if '\n' in txt.strip('\n') or not txt.strip(): return None
+        sz = _shape_sz(sh)
+        if not sz: return None
+        x = sh._element.xml
+        algn = (re.findall(r'<a:pPr[^>]*algn="(\w+)"', x) or ['l'])[0]
+        li = int((re.findall(r'lIns="(\d+)"', x) or [91440])[0]); ri = int((re.findall(r'rIns="(\d+)"', x) or [91440])[0])
+        txt = txt.strip('\n'); em = sz * 127.0; n = len(txt)
+        if algn == 'ctr': start = sh.left + sh.width / 2.0 - n * em / 2.0
+        elif algn == 'r': start = sh.left + sh.width - ri - n * em
+        else: start = sh.left + li
+        info.append({'sh': sh, 'txt': txt, 'em': em, 'start': start, 'rubies': []})
+    unplaced = []
+    for rb in boxes:
+        best = None
+        for it in info:
+            dy = it['sh'].top - rb.top
+            if dy < -0.2 * it['sh'].height or dy > 2.2 * it['sh'].height: continue
+            if best is None or dy < best[0]: best = (dy, it)
+        if not best: unplaced.append(rb); continue
+        it = best[1]
+        idx = int((rb.left + rb.width / 2.0 - it['start']) // it['em'])
+        txt = it['txt']; k = None
+        for j in (idx, idx - 1, idx + 1):
+            if 0 <= j < len(txt) and KANJI_RE.match(txt[j]): k = j; break
+        if k is None: unplaced.append(rb); continue
+        it['rubies'].append((rb.left + rb.width / 2.0, k, shape_text(rb).strip().replace(' ', '')))
+    raw = []; done = 0
+    for it in sorted(info, key=lambda i: (i['sh'].top, i['sh'].left)):
+        txt = it['txt']; rs = it['rubies']
+        owner = {}
+        for m in KANJI_RUN.finditer(txt):
+            inside = [r for r in rs if m.start() <= r[1] < m.end()]
+            if not inside: continue
+            inside.sort(key=lambda r: r[0])
+            for j in range(m.start(), m.end()):
+                cx = it['start'] + (j + 0.5) * it['em']
+                owner[j] = min(range(len(inside)), key=lambda q: abs(inside[q][0] - cx)), inside
+        items = []; j = 0
+        while j < len(txt):
+            if j in owner:
+                q, inside = owner[j]; e = j
+                while e + 1 < len(txt) and (e + 1) in owner and owner[e + 1][0] == q and owner[e + 1][1] is inside: e += 1
+                items.append(('r', txt[j:e + 1], inside[q][2])); done += 1; j = e + 1
+            else:
+                items.append(('t', txt[j])); j += 1
+        items, _ = paren_to_ruby(merge_text(items))
+        raw.append(items)
+    notes = [('info', u'Lyrics lines and furigana boxes were matched by position (%d furigana placed on %d lines).' % (done, len(raw)))]
+    if unplaced: notes.append(('furi_box', u'%d furigana box(es) could not be placed on a kanji and were ignored: %s' % (len(unplaced), u'、'.join(shape_text(b).strip() for b in unplaced))))
+    return raw, notes
+
 def extract_block(n, song_title):
     """returns dict(src, lines(list of raw lines|None), notes[], ruby_status)"""
     slide = slides[n - 1]
@@ -244,6 +315,7 @@ def extract_block(n, song_title):
         ymax = RUBY_Y_MAX.get(n)
         boxes = c['ruby']
         if ymax is not None: boxes = [b for b in boxes if b.top < ymax]
+        wide = None if n in (9, 10, 11, 12) else try_wide_lines(shapes, boxes)
         if n in (9, 10, 11, 12):
             sl = []
             for sh in shapes:
@@ -254,6 +326,8 @@ def extract_block(n, song_title):
             raw = res
             notes.append(('info', u'Furigana text boxes were converted to ruby (%d places).' % done))
             if unused: notes.append(('furi_box', u'%d furigana box(es) could not be placed on a kanji (%s). Please check this slide.' % (len(unused), u'、'.join(shape_text(b) for b in unused))))
+        elif wide is not None:
+            raw, wnotes = wide; notes += wnotes
         else:
             for sh in shapes:
                 raw += txbody_to_rawlines(sh._element)
@@ -314,11 +388,11 @@ def process_block(b, max_em=None):
 # ---------------------------------------------------------------- build songs
 def _extract_songs_steps(path, overrides=None, keep_first=0, limit=None, max_em=None):
     """Generator yielding extraction progress dicts; returns (songs, repair_notes, kept_sections)."""
-    global slides, SLIDE_W, MANUAL, MANUAL_NOTE, RUBY_Y_MAX, RUBY_LINE1
+    global slides, SLIDE_W, SLIDE_H, MANUAL, MANUAL_NOTE, RUBY_Y_MAX, RUBY_LINE1
     del WARNINGS[:]
     ov = overrides or {}
     prs = Presentation(path)
-    slides = list(prs.slides); SLIDE_W = prs.slide_width
+    slides = list(prs.slides); SLIDE_W = prs.slide_width; SLIDE_H = prs.slide_height
     MANUAL = {int(k): [[tuple(it) for it in line] for line in v] for k, v in ov.get('manual_lines', {}).items()}
     MANUAL_NOTE = {int(k): v for k, v in ov.get('manual_notes', {}).items()}
     RUBY_Y_MAX = {int(k): v for k, v in ov.get('ruby_y_max', {}).items()}
@@ -370,6 +444,12 @@ def _extract_songs_steps(path, overrides=None, keep_first=0, limit=None, max_em=
         for x in lyric_slides:
             cx = classify(slides[x - 1])
             if cx['bracket']: br = shape_text(cx['bracket'][0]).strip().strip(u'\u300c\u300d'); break
+        if not br:
+            for x in lyric_slides:
+                for f in classify(slides[x - 1])['footer']:
+                    ft = shape_text(f).strip()
+                    if re.sub(u'[\\s\u3000]', '', ft) == re.sub(u'[\\s\u3000]', '', ' '.join(tl)): br = ft; break
+                if br: break
         s['bracket'] = br
         s['lyric_src'] = lyric_slides
         songs.append(s)
